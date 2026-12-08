@@ -17,9 +17,25 @@ N = fs * duration;
 t = -1 + (0:N-1)/fs;
 
 %% 3. Calculate true Doppler
+// xs = v*t;
+// R = sqrt(xs.^2 + h^2);
+// vr = v*xs ./ R;
+// fd = -(fc/c)*vr;
+
+% True receiver position
+xr_true = 1000;   % meters
+
+% Satellite position
 xs = v*t;
-R = sqrt(xs.^2 + h^2);
-vr = v*xs ./ R;
+
+% Relative horizontal distance
+dx = xs - xr_true;
+
+% Distance and radial velocity
+R = sqrt(dx.^2 + h^2);
+vr = v*dx ./ R;
+
+% True Doppler
 fd = -(fc/c)*vr;
 
 %% 4. Generate I/Q signal
