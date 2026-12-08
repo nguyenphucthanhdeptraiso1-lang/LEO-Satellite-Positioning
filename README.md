@@ -63,27 +63,27 @@ LEO-Satellite-Positioning/
 
 The simulated satellite position is:
 
-\[
+$$
 x_s(t)=vt
-\]
+$$
 
 The distance between the satellite and the stationary receiver is:
 
-\[
+$$
 R(t)=\sqrt{(x_s(t)-x_r)^2+h^2}
-\]
+$$
 
 The radial velocity is:
 
-\[
+$$
 v_r(t)=v\frac{x_s(t)-x_r}{R(t)}
-\]
+$$
 
 The Doppler frequency is modeled as:
 
-\[
+$$
 f_D(t)=-\frac{f_c}{c}v_r(t)
-\]
+$$
 
 Complex I/Q measurements are generated from the accumulated Doppler phase, with additive Gaussian noise.
 
