@@ -1,0 +1,15 @@
+{
+  "interface_version": "0.1-draft",
+  "case_id": "sim_L0",
+  "error_level": "L0",
+  "fc_hz": 1.375E+8,
+  "fs_hz": 8000,
+  "num_samples": 3.9192E+6,
+  "rx_height_m": 0,
+  "prior_lat_deg": 21.1749,
+  "prior_lon_deg": 105.72210000000001,
+  "prior_radius_m": 50000,
+  "cn0_dbhz_tca": 49.030899869919438,
+  "el_mask_deg": 10,
+  "doppler_sign_convention": "approaching_positive"
+}

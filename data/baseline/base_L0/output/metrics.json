@@ -1,0 +1,12 @@
+{
+  "valid": true,
+  "case_dir": "cases/base_L0",
+  "n_doppler_used": 490,
+  "doppler_mae_hz": 0.0031729266182616246,
+  "doppler_rmse_hz": 0.00396348851953613,
+  "position_error_horizontal_m": 8.61945057835811,
+  "position_error_3d_m": 9.240539749964404,
+  "east_error_m": -6.926991127789066,
+  "north_error_m": 5.129495315164011,
+  "up_error_m": 3.330562504730131
+}
