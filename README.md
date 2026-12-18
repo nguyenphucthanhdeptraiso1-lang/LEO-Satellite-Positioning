@@ -1,184 +1,220 @@
-# LEO Satellite Doppler Estimation and Receiver Positioning
+# LEO Satellite Positioning — Team 4B | Final code submission 18/12/2026
 
-A Digital Signal Processing project implementing a simplified LEO satellite positioning baseline using MATLAB, C++, and Python.
+**Open `index.html` in a browser to explore the static educational website.** Technical deliverables: `docs/BASELINE_AGREEMENT.md`, `docs/DATA_GENERATOR.md`, `docs/ALGORITHM.md`. For instructions on committing to your existing GitHub repository, see `README_SUBMISSION_18_12.md`. Poster A3 is due separately by 23/12/2026.
+
+**Privacy and verification:** Never publish blind-challenge truth or `private_challenge_config.json`. Baseline L0 was verified with the supplied samples; full L1–L4 challenge has been generated in MATLAB Online in the conversation but its end-to-end algorithm accuracy remains unverified. `--robust` is optional, not a complete L3/L4 correction.
+
+---
+
+# LEO Satellite Doppler Estimation and 3D Receiver Positioning
+
+A Digital Signal Processing (DSP) project implementing a **3D Low Earth Orbit (LEO) satellite Doppler positioning system** compliant with the common **Interface v0.1-draft**, using **MATLAB** for synthetic I/Q signal generation and **Python** for two-stage Doppler estimation, 3D WGS-84 nonlinear least-squares positioning, and accuracy evaluation.
+
+---
 
 ## 1. Project Overview
 
-This project investigates how Doppler frequency shifts from a moving Low Earth Orbit (LEO) satellite can be used to estimate the position of a stationary ground receiver.
+This project investigates how time-varying Doppler frequency shifts from a moving LEO satellite can be used to estimate the three-dimensional geographic coordinates $(\text{latitude}, \text{longitude}, \text{height})$ of a stationary ground receiver without conventional GNSS signals.
 
-The processing pipeline consists of four stages:
+The processing pipeline consists of four modular stages:
 
-1. **MATLAB Data Generation:** Simulate satellite motion, Doppler frequency shifts, and noisy complex I/Q measurements.
-2. **Phase 1 – Doppler Estimation (C++):** Apply a Short-Time Fourier Transform (STFT) to estimate Doppler frequencies.
-3. **Phase 2 – Receiver Positioning (C++):** Estimate receiver position using Doppler-based grid search.
-4. **Python Evaluation:** Measure Doppler estimation and positioning errors against simulated ground truth.
+1. **MATLAB Data Generation (`src/data_generator/`):** Simulate a 3D circular LEO orbit in the rotating Earth-Centered, Earth-Fixed (ECEF) WGS-84 frame, compute light-time propagation delays, and synthesize continuous-phase complex baseband I/Q samples (`iq.bin`) alongside satellite ephemeris (`ephemeris.csv`) and metadata (`meta.json`).
+2. **Phase 1 – Doppler Estimation (`src/algorithm/estimate_doppler.py`):** Apply a two-stage **2D De-chirp FFT + Coherent Integration Optimization** over sliding windows to accurately track both Doppler frequency $\hat{f}(t)$ and Doppler rate $\dot{f}(t)$ throughout the entire satellite pass.
+3. **Phase 2 – 3D Receiver Positioning (`src/algorithm/estimate_position.py`):** Interpolate satellite state vectors using Cubic Splines and solve a **Nonlinear Least-Squares (NLS)** optimization problem in WGS-84 coordinates (supporting both fixed-altitude 2D baseline mode and full 3D `(lat, lon, h)` estimation with clock bias/drift compensation).
+4. **Python Evaluation (`src/evaluator/evaluate.py`):** Validate output formats and compute Doppler MAE/RMSE, local East-North-Up (ENU) horizontal error, and 3D ECEF positioning error against ground truth.
 
-## 2. Simulation Parameters
+---
 
-| Parameter | Value |
-|---|---|
-| Satellite altitude | 500 km |
-| Satellite horizontal speed | 7,500 m/s |
-| Carrier frequency | 1 GHz |
-| Sampling frequency | 50 kHz |
-| Signal duration | 2 seconds |
-| Signal-to-noise ratio | 10 dB |
-| True receiver position (current test) | 1,000 m |
-| STFT window | 10,000 samples |
-| STFT hop size | 5,000 samples |
-| FFT length | 16,384 |
-| Position search range | −5,000 to +5,000 m |
-| Grid search step | 10 m |
+## 2. Baseline Simulation Parameters (Level L0)
 
-The model assumes a satellite moving horizontally at constant speed and constant altitude. The receiver's unknown horizontal coordinate is estimated in a simplified two-dimensional geometry.
+| Parameter | Value | Description |
+| :--- | :--- | :--- |
+| **Interface Version** | `0.1-draft` | Standardized cross-team file interface |
+| **Carrier Frequency ($f_c$)** | `137.5 MHz` | VHF LEO downlink band (e.g., Orbcomm/NOAA) |
+| **Sampling Rate ($f_s$)** | `8,000 Hz` | Complex baseband I/Q (`float32` interleaved) |
+| **Orbit Geometry** | Circular 3D, ECEF | Altitude `550 km`, inclination `53°`, rotating Earth ($\omega_E$) |
+| **Satellite Speed** | `7,589 m/s` | Orbital period $\approx 95.5\text{ min}$ |
+| **Observation Pass** | Elevation mask `10°` | Full visible pass ($\approx 489.75\text{ s}$, `3,917,975` samples, $\text{el}_{\max} \approx 60^\circ$) |
+| **Signal Strength ($C/N_0$)** | `49.03 dB-Hz` | Equivalent to `10 dB` SNR across the `8 kHz` sampling bandwidth at TCA |
+| **True Receiver Position** | `21.0285°N, 105.8542°E, 0.0 m` | Stationary ground station (Hanoi, WGS-84) |
+| **Prior Search Region** | Radius `50 km` | Coarse initial guess (`21.1749°N, 105.7221°E`) to resolve mirror ambiguity |
+| **DSP Window / Hop** | `0.5 s` (`4,000` samples) / `1.0 s` | `490` overlapping sliding windows, `NFFT = 16,384` |
 
-## 3. Project Structure
+---
+
+## 3. Repository Structure
 
 ```text
-LEO-Satellite-Positioning/
-├── algorithm/
-│   ├── stft.cpp
-│   ├── position.cpp
-│   └── README.md
-├── data/
-│   ├── stft_measurements.csv
-│   ├── stft_ground_truth.csv
-│   ├── cpp_estimated_doppler.csv
-│   └── cpp_estimated_position.csv
-├── data_generator/
-│   └── leo_stft_generator.m
-├── reference_matlab/
-│   ├── leo_stft_step5.m
-│   └── leo_position_step6.m
-├── evaluator/
-│   └── evaluate.py
+.
+├── GROUP_INFO.md                     # Team members, roles, and interface version
+├── AI_USAGE.md                       # AI usage declaration and verification
+                                      log
+├── README.md                         # Project documentation and run
+                                      instructions
+├── configs/
+│   └── project.yaml                  # Project configuration
 ├── docs/
-├── .gitignore
-└── README.md
+│   ├── data-model.md                 # Physical & signal mathematical models
+│   ├── interface.md                  # Input/output file specifications
+                                      (v0.1-draft)
+│   └── usage.md                      # Detailed usage guide
+├── src/
+│   ├── data_generator/
+│   │   └── baseline/
+│   │       └── generate_baseline.m   # MATLAB 3D LEO orbit & complex I/Q
+                                      generator
+│   ├── algorithm/
+│   │   ├── check_input.py            # Input data & binary I/Q sanity
+                                      checker
+│   │   ├── estimate_doppler.py       # Phase 1: 2D De-chirp FFT Doppler
+                                      tracker
+│   │   └── estimate_position.py      # Phase 2: 3D WGS-84 NLS receiver
+                                      positioner
+│   └── evaluator/
+│       └── evaluate.py               # Metrics evaluator (Doppler & ENU/3D errors)
+├── data/
+│   ├── baseline/
+│   │   └── base_L0/                  # Standard L0 baseline dataset (input/truth/output)
+│   ├── advanced/                     # Team-generated advanced datasets (L1–L4)
+│   └── tests/
+│       └── sim_L0/                   # Synthetic test cases generated via MATLAB
+├── reports/                          # Technical report and appendices
+├── slides/                           # Presentation slides
+├── logs/
+│   ├── meetings/                     # Team meeting minutes
+│   └── work/                         # Individual and team work logs
+└── artifacts/                        # Plots, run outputs, and verification
+                                      evidence
 ```
+
+## Challenge data for other teams
+
+Challenge datasets must be uploaded to the shared [Google Drive folder](https://drive.google.com/drive/folders/1ITuDtuFODzus5bAaQVihR5sXhCHIapS5?usp=sharing).
+
+Inside that shared folder, use the following structure:
+```text
+Projects/
+└── Project-1/
+    ├── Team-01/
+    ├── Team-02/
+    ├── Team-03/
+    └── ...
+```
+
+Each team must:
+
+1. Create one folder named `Team-xx` inside `Projects/Project-1/`.
+2. Upload its challenge datasets into that team folder.
+3. Keep the folder name consistent with the team ID in `GROUP_INFO.md`.
+4. Include a short `README.md` or `manifest` describing each dataset, its configuration, its expected format, and the reason why the simulated cases are realistic.
+5. Do not upload passwords, tokens, personal data, or unrelated files.
+
+The repository should contain the generator and documentation for the challenge data; the shared Drive folder stores the data files used to challenge the other teams.
+
+## Important rules
+
+- Do not commit passwords, tokens, personal data, or local environment files.
+- Every important simulated dataset must have a description and justification in the documentation.
+- Commits do not replace work logs. Logs should record what was tried, what happened, and what decisions were made.
+- Every component must include instructions for reproducing its results.
+- Ask the instructor before using Git LFS or external storage for large files.
 
 ## 4. Methodology
 
-### 4.1 Doppler Signal Generation
+### 4.1 3D Orbit & Continuous-Phase Signal Generation
 
-The simulated satellite position is:
-
-$$
-x_s(t)=vt
-$$
-
-The distance between the satellite and the stationary receiver is:
+Satellite position $\mathbf{r}_{\text{sat}}(t)$ and velocity $\mathbf{v}_{\text{sat}}(t)$ are propagated along a 3D circular orbit and transformed into the rotating ECEF frame. Accounting for light-time propagation delay $\tau = \|\mathbf{r}_{\text{sat}}(t_{\text{rx}} - \tau) - \mathbf{r}_{\text{rx}}\|_2 / c$, the instantaneous Doppler frequency follows the approaching-positive convention:
 
 $$
-R(t)=\sqrt{(x_s(t)-x_r)^2+h^2}
+f_D(t_{\text{rx}}) = -\frac{f_c}{c} \frac{\mathbf{v}_{\text{sat}}(t_{\text{tx}}) \cdot \left(\mathbf{r}_{\text{sat}}(t_{\text{tx}}) - \mathbf{r}_{\text{rx}}\right)}{\left\|\mathbf{r}_{\text{sat}}(t_{\text{tx}}) - \mathbf{r}_{\text{rx}}\right\|_2}
 $$
 
-The radial velocity is:
+Complex baseband samples $x[n] = \exp(j\phi[n]) + w[n]$ are synthesized using continuous accumulated phase $\phi(t) = -2\pi\frac{f_c}{c}[R(t) - R(0)]$ and additive white complex Gaussian noise $w[n] \sim \mathcal{CN}(0, N_0 f_s)$.
+
+### 4.2 Phase 1 – Two-Stage De-chirp FFT Doppler Estimation
+
+Near the Time of Closest Approach (TCA), the Doppler rate reaches $|\dot{f}_D| \approx 36\text{–}48\text{ Hz/s}$, causing spectral smearing in standard STFT. For each $0.5\text{ s}$ Hann-windowed segment:
+
+1. **Coarse 2D Search:** Multiply the signal by a bank of linear de-chirp reference signals $e^{-j\pi \dot{f} t^2}$ and compute zero-padded FFTs (`NFFT = 16,384`) to locate initial peak estimates $(f_0, \dot{f}_0)$.
+2. **Fine Coherent Optimization:** Refine $(\hat{f}, \hat{\dot{f}})$ via Nelder-Mead optimization to maximize coherent integration magnitude, exporting results to `output/doppler_estimates.csv`.
+
+### 4.3 Phase 2 – 3D WGS-84 Nonlinear Least-Squares Positioning
+
+Candidate receiver geodetic coordinates $(\text{lat}, \text{lon}, h)$ are converted to ECEF on the WGS-84 ellipsoid. Using Cubic Spline interpolation of `ephemeris.csv` and iterative light-time correction, the solver minimizes the residual between measured and predicted Doppler frequencies:
 
 $$
-v_r(t)=v\frac{x_s(t)-x_r}{R(t)}
+\min_{\text{lat}, \text{lon}, h, c_0, c_1} \sum_{k=1}^{K} \left[ f_{\text{pred}}(t_k; \text{lat}, \text{lon}, h) + c_0 + c_1 \tilde{t}_k - \hat{f}(t_k) \right]^2
 $$
 
-The Doppler frequency is modeled as:
-
-$$
-f_D(t)=-\frac{f_c}{c}v_r(t)
-$$
-
-Complex I/Q measurements are generated from the accumulated Doppler phase, with additive Gaussian noise.
-
-### 4.2 Doppler Estimation Using STFT
-
-The C++ implementation divides the received signal into overlapping windows, applies a Hann window, and computes the FFT.
-
-The dominant spectral peak of each window is used as the Doppler frequency estimate.
-
-### 4.3 Doppler-Based Receiver Positioning
-
-The receiver's horizontal position is estimated by searching candidate positions from −5,000 m to +5,000 m.
-
-For each candidate, the predicted Doppler frequencies are compared with the estimated Doppler measurements.
-
-The position minimizing the mean squared Doppler error is selected.
+where $(c_0, c_1)$ jointly absorb receiver clock frequency offset and linear clock drift. Starting from `prior` avoids convergence to the symmetric mirror ambiguity across the satellite ground track.
 
 ## 5. How to Run
 
-Run the commands from the repository root.
+Run all Python commands from the **repository root directory**.
 
-### Step 1 – Generate Data in MATLAB
-
-Run:
-
-```matlab
-data_generator/leo_stft_generator.m
-```
-
-The generated CSV files are:
-
-- `stft_measurements.csv`: timestamps and complex I/Q samples.
-- `stft_ground_truth.csv`: timestamps and true Doppler frequencies.
-
-Place both files in the `data/` directory before running the C++ programs.
-
-The repository already includes a dataset for the receiver position of 1,000 m.
-
-### Step 2 – Compile and Run C++ Doppler Estimation
+### Step 1 – Install Environment Dependencies
 
 ```bash
-g++ -std=c++17 -O2 algorithm/stft.cpp -o stft
-./stft
+pip install numpy scipy
 ```
 
-Output: `data/cpp_estimated_doppler.csv`
-
-### Step 3 – Compile and Run C++ Receiver Positioning
-
+### Step 2 – Generate Synthetic Data in MATLAB
+Open MATLAB (Desktop or MATLAB Online) and run:
 ```bash
-g++ -std=c++17 -O2 algorithm/position.cpp -o position
-./position
+run('src/data_generator/baseline/generate_baseline.m')
 ```
-
-Output: `data/cpp_estimated_position.csv`
-
-### Step 4 – Evaluate Results Using Python
-
+This generates folder sim_L0:
+```text
+sim_L0/
+└── input/
+    ├── iq.bin/
+    ├── doppler.csv/
+    ├── meta.json/
+└── truth/
+    ├── truth_doppler.csv/
+    ├── ground_truth.json/
+```
+Place the generated folder inside:
+```text
+data/
+└── tests/
+    └── sim_L0/
+```
+### Step 3 – Run Phase 1: Doppler Frequency Estimation
 ```bash
-python3 evaluator/evaluate.py
+python src/algorithm/estimate_doppler.py data/baseline/base_L0
 ```
+Output: data/baseline/base_L0/output/doppler_estimates.csv (490 time-frequency estimates).
 
-The Python evaluator reads the estimated results and compares them with the simulated ground truth.
+### Step 4 – Run Phase 2: Receiver Positioning (2D Baseline or Full 3D)
+Baseline 2D mode (known receiver altitude rx_height_m from meta.json):
+```bash
+python src/algorithm/estimate_position.py data/baseline/base_L0
+```
+Full 3D mode (jointly estimates lat_deg, lon_deg, and h_m):
+```bash
+python src/algorithm/estimate_position.py data/baseline/base_L0 --3d
+```
+Output: data/baseline/base_L0/output/result.json.
 
-When changing the receiver position in the MATLAB generator, update `true_position` in `evaluator/evaluate.py` accordingly.
+### Step 5 – Evaluate Performance Against Ground Truth
+```bash
+python src/algorithm/estimate_position.py data/baseline/base_L0
+```
+Output: data/baseline/base_L0/output/metrics.json and console accuracy report.
+#### (To test another dataset, simply replace data/baseline/base_L0 with any case directory such as data/tests/sim_L0.)
 
 ## 6. Experimental Results
 
-The following results were obtained with the simulated receiver at \(x_r = 1000\) m.
+Evaluated on the `base_L0` baseline pass (`489.75 s`, `490` Doppler windows, `C/N0 = 49.03 dB-Hz`):
 
-| Metric | Result |
-|---|---|
-| Number of Doppler estimates | 19 |
-| Doppler MAE | 0.731 Hz |
-| Doppler RMSE | 0.849 Hz |
-| True receiver position | 1,000 m |
-| Estimated receiver position | 1,000 m |
-| Absolute positioning error | 0 m |
-
-An additional test with the receiver at 0 m also recovered the correct position.
-
-These results demonstrate the feasibility of the proposed baseline under the selected simulation conditions.
-
-## 7. Limitations
-
-- This is a simplified two-dimensional geometry with one unknown receiver coordinate, rather than full three-dimensional satellite navigation.
-- The satellite trajectory and velocity are assumed to be known.
-- The satellite moves at constant speed and altitude.
-- The evaluation uses synthetic data rather than real satellite measurements.
-- Positioning accuracy has not been systematically tested across a broad range of receiver locations, noise levels, or orbital conditions.
-- A zero positioning error in the selected tests does not establish zero error in general.
-
-## 8. Technologies
-
-- **MATLAB:** Synthetic signal generation and reference algorithms.
-- **C++:** FFT-based Doppler estimation and grid-search positioning.
-- **Python:** Error evaluation.
-- **Git and GitHub:** Version control and collaboration.
+| Metric | 2D Baseline Mode (`h` fixed) | Full 3D Mode (`--3d`) | Unit |
+| :--- | :---: | :---: | :---: |
+| **Doppler Windows Used** | `490` | `490` | windows |
+| **Doppler Curve Fit RMS** | `0.003855` | `0.003855` | `Hz` |
+| **Estimated Latitude** | `21.028512°N` | `21.028546°N` | `deg` |
+| **Estimated Longitude** | `105.854183°E` | `105.854133°E` | `deg` |
+| **Estimated Altitude ($h$)** | `0.00` (fixed) | `3.33` | `m` |
+| **Horizontal Position Error (ENU)** | `2.2` | `8.8` | `m` |
+| **3D Position Error (ECEF)** | `2.2` | `9.4` | `m` |
+| **Positioning Solver Runtime** | `0.052` | `0.105` | `s` |

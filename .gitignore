@@ -1,3 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# MATLAB
+*.asv
+slprj/
+*.slxc
+
+# IDE / OS
+.vscode/
+.idea/
 .DS_Store
-/stft
-/position
+Thumbs.db
+
+# Local secrets and environment files
+.env
+*.pem
+*.key
+
+# Temporary outputs
+tmp/
+temp/
+*.tmp
+
+
+# Challenge secrets and generated private truth - never commit
+private_challenge_config.json
+**/truth/true_ephemeris.csv
+data/advanced/challenge_*/
+challenge_4B_L1_L4/
+*.zip

@@ -1,0 +1,16 @@
+{
+  "seed": 58217,
+  "rx_lat_deg": 21.09,
+  "rx_lon_deg": 105.91,
+  "prior_lat_deg": 21.15,
+  "prior_lon_deg": 105.78,
+  "clock_offset_hz": -42.0,
+  "clock_drift_hzps": 0.035,
+  "eph_error_ric_m": [
+    65.0,
+    -110.0,
+    45.0
+  ],
+  "vtec_tecu": 30.0,
+  "iono_shell_height_m": 350000.0
+}
