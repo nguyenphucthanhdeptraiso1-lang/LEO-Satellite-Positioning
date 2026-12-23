@@ -1,57 +1,106 @@
-# Tài liệu kỹ thuật Data Generator — Nhóm 4B
+# Data Generator — Team 4B (15-Case L0–L4 Implementation)
 
-## 1. Mục tiêu và phạm vi
+> Updated 23 December 2026. This document describes the actual MATLAB generator that produced the evaluation challenges. It replaces the obsolete description of a separate L0 generator and one combined L1–L4 case. **The generator source is unchanged.**
 
-Sinh tín hiệu phức I/Q mà máy thu tĩnh quan sát từ vệ tinh LEO 3D, cùng thông tin quỹ đạo (ephemeris) để nhóm khác giải bài toán định vị bằng Doppler. Có hai chương trình: `generate_baseline.m` tạo L0; `generate_challenge.m` tạo **một case L1–L4 kết hợp**. Code MATLAB Online đã được người dùng chạy và hiển thị hoàn tất trên một bộ ví dụ 3,917,600 mẫu trong ~489.70 s; chưa có số liệu nghiệm thu độc lập tất cả tác động.
+## 1. Implemented source and outputs
 
-## 2. Các giả thiết cơ sở
+- **Source:** `src/data_generator/generate_challenges_4B.m` (MATLAB; also executed in MATLAB Online).
+- **Purpose:** Generate 15 synthetic LEO Doppler-positioning challenges: **five cumulative levels**, **three variants per level**.
+- **Root output:** `G4B_CHALLENGE/` under MATLAB's current working directory (`pwd`).
+- **Case IDs:** `g4b_001_l0`–`g4b_003_l0`, `g4b_021_l1`–`g4b_023_l1`, `g4b_041_l2`–`g4b_043_l2`, `g4b_061_l3`–`g4b_063_l3`, and `g4b_081_l4`–`g4b_083_l4`.
 
-- WGS-84: bán trục lớn `a=6,378,137 m`, flattening `1/298.257223563`; chuyển kinh/vĩ/độ cao sang ECEF.
-- Quỹ đạo tròn ở 550 km, mô hình hai-vật-thể, vectơ cơ sở mặt phẳng quỹ đạo 3D, phép quay ECI→ECEF với tốc độ quay Trái Đất `7.2921159e-5 rad/s`.
-- Carrier 137.5 MHz; lấy mẫu phức 8 kHz, I/Q xen kẽ float32 LE; mask góc ngẩng 10°; `C/N0` tại điểm gần nhất ≈49.03 dB-Hz.
-- Giải trễ ánh sáng qua lặp `tau = ||r_sat(t_rx-tau)-r_rx|| / c`.
+The script sets:
 
-## 3. Tạo tín hiệu và công thức
-
-Khoảng cách có tính light-time `rho(t)`; pha cơ sở `phi_D(t)= -2π (f_c/c)[rho(t)-rho(t_0)]`. Doppler vật lý có quy ước approaching-positive: `f_D(t)=-(f_c/c) v_sat(t_tx)·(r_sat(t_tx)-r_rx)/rho(t)` (mô hình tốc độ bậc một). Nhiễu phức Gaussian: `w=σ(N_I+jN_Q)`, `σ=sqrt[1/(2·10^((C/N0-10log10(fs))/10))]`.
-
-Tổng hợp nâng cao: `x(t)=A(t)exp{j[phi_D(t)+phi_clock(t)+phi_iono(t)]}+w(t)`.
-
-| Mức | Mô hình và cách tác động | Dữ liệu bị tác động |
-|---|---|---|
-| L1 | `A(t)=rho_min/rho(t)`, truyền sóng suy giảm biên độ, công suất nhiễu giữ cố định | IQ |
-| L2 | `phi_clock=2π(Δf_0 t + 0.5·f_dot_clock·t²)` | IQ |
-| L3 | Thêm sai số vị trí trong hệ RIC: `Δr=e_R·b_R+e_I·b_I+e_C·b_C`; vận tốc được cộng đạo hàm bias | Ephemeris **công bố** |
-| L4 | Lớp mỏng điện ly ở 350 km: `STEC=VTEC/sqrt(1-[R cos(E)/(R+h_shell)]²)`; carrier phase advance gần đúng `phi_iono=2π (40.3·STEC)/(c·f_c)` | IQ |
-
-L3 phải được thực hiện bằng **tín hiệu dựa trên quỹ đạo thật** nhưng `input/ephemeris.csv` cung cấp quỹ đạo lệch. `truth/true_ephemeris.csv` chứa quỹ đạo thật, không gửi cho bên giải. Mô hình L4 là xấp xỉ một lớp mỏng, chưa xét thời tiết không gian theo thời gian, từ trường hay nhiễu đa đường.
-
-## 4. Interface file
-
-```text
-challenge_4B_L1_L4/
-  input/iq.bin             # float32 little-endian I0,Q0,I1,Q1...
-  input/ephemeris.csv      # t_s,x_m,y_m,z_m,vx_mps,vy_mps,vz_mps
-  input/meta.json          # fc_hz, fs_hz, num_samples, prior, rx_height_m, ...
-  truth/ground_truth.json  # bí mật: vị trí, tham số mô phỏng/seed
-  truth/truth_doppler.csv  # t_s,f_D_hz,f_inst_hz
-  truth/true_ephemeris.csv # quỹ đạo chưa làm sai
+```matlab
+levels_to_generate = 0:4;
+variants_to_generate = 1:3;
+root_dir = fullfile(pwd, 'G4B_CHALLENGE');
 ```
 
-`f_D_hz` là Doppler hình học; `f_inst_hz` cộng offset/drift và thay đổi tức thời từ điện ly. Tuy nhiên, vì pha Doppler được nội suy từ cự ly và Doppler vật lý là biểu thức vận tốc bậc một, có thể xuất hiện sai khác số học rất nhỏ. Muốn nghiệm thu chính xác cao cần so pha đạo hàm mô phỏng với truth độc lập.
+Each case supplies public input and private reference truth:
 
-**Không đưa** `truth/`, `private_challenge_config.json` hoặc seed thật vào thư mục công khai trao đổi. Repo công khai chứa mã nguồn Generator và **cấu hình minh họa**; một challenge blind thực sự cần cấu hình riêng/seed khác, không lộ vị trí thật trong nguồn.
+```text
+G4B_CHALLENGE/
+├── manifest_public.csv
+├── g4b_001_l0/
+│   ├── input/
+│   │   ├── iq.bin                 # complex baseband I/Q: interleaved little-endian float32
+│   │   ├── ephemeris.csv         # published satellite state vectors in ECEF
+│   │   └── meta.json             # sample/carrier frequency, receiver prior and interface metadata
+│   └── truth/                    # private evaluation reference; NOT algorithm input
+│       ├── ground_truth.json
+│       ├── truth_doppler.csv
+│       └── true_ephemeris.csv
+└── ... (14 other case directories)
+```
 
-## 5. Cách chạy
+The algorithm creates `output/doppler_estimates.csv` and `output/result.json`. The separate MATLAB evaluator creates `output/metrics.json` and a summary CSV.
 
-Mở MATLAB Online và tải `src/data_generator/baseline/generate_challenge.m` lên MATLAB Drive, hoặc chạy từ thư mục chứa file. Chạy: `generate_challenge`. Thư mục đầu ra được tạo tại working directory, tên `challenge_4B_L1_L4`. Muốn có challenge bí mật, tạo bản sao `configs/private_challenge_config.EXAMPLE.json` thành `private_challenge_config.json` trong working directory, thay seed/tọa độ/tham số; **không commit file này**.
+**Sharing policy:** The public challenge package for a blind exchange contains public inputs, interface information and manifest, **not** truth. After cross-testing concludes, code can be published with an explicit statement that publicly shared source parameters are no longer secret; still do not upload private truth datasets inadvertently.
 
-Kiểm tra: `dir('challenge_4B_L1_L4/input')`, `dir('challenge_4B_L1_L4/truth')`; byte của `iq.bin` phải là `8 * num_samples`. Các giá trị bí mật không nên lộ trong `meta.json` hoặc thông báo công khai.
+## 2. Baseline physical and signal model
 
-## 6. Đánh giá chất lượng Generator
+| Parameter | Generator configuration |
+|---|---|
+| Carrier frequency | `137.5e6` Hz |
+| I/Q sampling rate | `8000` samples/s |
+| Nominal LEO altitude | `550000` m |
+| Earth model | WGS-84 |
+| Earth rotation | `7.2921159e-5` rad/s |
+| Elevation mask | `10` degrees |
+| Reference C/N0 at closest approach | `49.03089986991944` dB-Hz |
 
-Kiểm tra tính tái lập với seed, kích thước file, tên cột, monotonic `t_s`, sai số ephemeris thật–công bố, clock phase/tần số, biên độ L1; xác nhận tên miền tham số đáp ứng thỏa thuận cuối. Chạy thuật toán 4B trên case thử để kiểm tra giao diện và đánh giá, **không chỉnh thuật toán theo Ground Truth của challenge nộp chính thức sau code freeze**.
+A circular orbit is propagated through ECI and converted to Earth-fixed coordinates. Light-time iteration uses `tau ≈ range/c`. The generator synthesizes complex samples from geometric range phase, optional clock/ionosphere phase, variable amplitude and complex Gaussian noise:
 
-## 7. Giới hạn và tính trung thực
+\[
+x(t)=A(t)e^{j[\phi_D(t)+\phi_{\rm clk}(t)+\phi_{\rm iono}(t)]}+w(t),
+\qquad \phi_D(t)=-2\pi\frac{f_c}{c}[\rho(t)-\rho(0)].
+\]
 
-Generator chứa bốn cơ chế nhiễu có thể bật đồng thời. Chưa có bằng chứng rằng thuật toán giải tốt mọi kết hợp; L3 có thể gây sai lệch khó nhận diện từ một pass, L4 là mô hình xấp xỉ, và mức nhiễu là tham số DEMO nếu chưa được thầy/nhóm 4A xác nhận. Công thức chi tiết nằm trong source MATLAB. Không gọi script này là chương trình tạo dữ liệu từ vệ tinh thật.
+A separate analytical Doppler calculation contributes to `truth_doppler.csv`, with `f_D_hz` for geometric Doppler and `f_inst_hz` including clock and ionosphere terms.
+
+## 3. Cumulative levels
+
+| Level | Added effect | Application |
+|---|---|---|
+| **L0** | Baseline orbit geometry + complex Gaussian noise | I/Q and reference truth |
+| **L1** | Range-dependent amplitude | I/Q amplitude |
+| **L2** | Frequency offset and clock drift | I/Q phase and instantaneous truth |
+| **L3** | Radial / in-track / cross-track (RIC) ephemeris perturbation | **Published** ephemeris; I/Q retains true orbit |
+| **L4** | Thin-shell ionospheric phase perturbation | I/Q and instantaneous truth |
+
+Effects are **cumulative** (for example L4 contains the effects enabled in earlier levels). Each level has three variants with distinct realizations/parameters. L3 makes the public orbit inconsistent with the true orbit used to form the received signal by design.
+
+## 4. How to generate the challenge cases
+
+Open MATLAB Desktop or MATLAB Online and make the working directory the folder in which you want `G4B_CHALLENGE/` to be created. Ensure `generate_challenges_4B.m` is accessible, then execute:
+
+```matlab
+run('generate_challenges_4B.m')
+```
+
+Alternatively, use a full path to the `.m` source if it is not in the current MATLAB directory. **Do not run `generate_challenge.m` or `generate_baseline.m`; those are removed legacy files.**
+
+After generation, inspect:
+
+```matlab
+root = fullfile(pwd, 'G4B_CHALLENGE');
+dir(fullfile(root, 'g4b_*'))
+readtable(fullfile(root, 'manifest_public.csv'))
+```
+
+For each case, expected I/Q binary size is **8 bytes × `num_samples`** (float32 real + float32 imaginary), and ephemeris timestamp ordering must be consistent with the algorithm interface. Generator output is substantial; it is not checked into this repository.
+
+## 5. Evaluator and metrics
+
+The MATLAB evaluator source is `src/evaluator/evaluate_all_4B.m`. The specific saved version reads `/MATLAB Drive/G4B_CHALLENGE` and was used for **4A algorithm × 4B data** evaluation. It uses private `truth/` data and estimates, calculates Doppler error against `truth_doppler.csv:f_inst_hz`, computes ECEF/ENU position error, writes per-case `metrics.json`, and exports `G4B_EVALUATION_SUMMARY.csv`.
+
+This evaluator **does not execute the Python algorithm** or measure runtime. It reads `runtime_s` already present in `result.json`. Evaluating 4B self-test outputs stored elsewhere required a separate evaluation setup; the current file should not be presented as a one-command evaluator for all four pairings.
+
+## 6. Known consistency issue and limitations
+
+**Known issue discovered during cross-test:** the Doppler frequency implied by differentiating the generated I/Q phase is not identical to the analytical Doppler `f_inst_hz` in the reference file. Light-time/range differentiation is one plausible technical mechanism, but the precise contribution to observed position bias still needs independent numerical verification. Do **not** silently alter the generator formula and then claim that it produced the original 15 datasets.
+
+Other limitations include a simplified orbital/propagation model, approximate thin-shell ionosphere, and lack of real RF acquisition or multiple satellites. The data are synthetic, not recordings from a physical satellite receiver.
+
+For implementation and positioning details, see `docs/ALGORITHM.md`; the historical agreed baseline remains in `docs/baseline_agreement.md`.

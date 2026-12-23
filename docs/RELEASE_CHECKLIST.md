@@ -1,15 +1,51 @@
-# Checklist nộp FINAL — 18/12/2026
+# Release & Reproducibility Checklist — Team 4B
 
-- [ ] Kiểm tra nội dung và xác nhận baseline được giảng viên/4A duyệt.
-- [x] Có `docs/BASELINE_AGREEMENT.md`, `docs/DATA_GENERATOR.md`, `docs/ALGORITHM.md`.
-- [x] Có `index.html` tại **root**, hoạt động offline (static site).
-- [x] Có Generator `generate_baseline.m`, `generate_challenge.m`, hai pha Algorithm, Evaluator.
-- [ ] Chạy end-to-end test trên máy người nộp; ghi rõ terminal và kết quả thật.
-- [ ] Xác nhận nội dung `private_challenge_config.json`, `truth/` bí mật không nằm trong commit, đặc biệt không leak seed/địa điểm thử thách cuối.
-- [ ] `git status`, rà soát file lớn và file secret trước `git add`.
-- [ ] Commit và push, kiểm tra SHA trên trang GitHub và được thầy xác nhận phiên bản.
-- [ ] Thử GitHub Pages (nếu được yêu cầu) và mở `index.html` trên trình duyệt.
-- [ ] Trao đổi challenge blind và báo cáo pass/fail sau Code Freeze.
-- [ ] Poster A3 và commit trước 23/12/2026 (không cần trong final commit 18/12).
+**Documentation update:** 23 December 2026, after the original 18 December 2026 code deadline. This is a transparent repository cleanup, **not** a claim that updated files were committed before the deadline. Existing Git history remains intact.
 
-**Cảnh báo:** Repo ZIP có thể chứa các bộ `data/**/truth/` mẫu L0 đã công khai. Không dùng các bộ truth mẫu để tạo challenge blind chính thức. Repo Generator công khai chứa thông số DEMO; cấu hình riêng `private_challenge_config.json` phải nằm ngoài Git.
+## A. Implemented source files
+
+- [x] Phase 1 Python source: `src/algorithm/estimate_doppler.py`.
+- [x] Phase 2 Python source: `src/algorithm/estimate_position.py`.
+- [x] MATLAB 15-case L0–L4 generator: `src/data_generator/generate_challenges_4B.m`.
+- [x] MATLAB 4A-on-4B evaluator: `src/evaluator/evaluate_all_4B.m`.
+- [x] Python requirements: `numpy`, `scipy` in `requirements.txt`.
+- [x] Historical baseline agreement preserved: `docs/baseline_agreement.md`.
+- [x] Legacy C++/old STFT generator/Python evaluator removed from the **working main branch** (prior Git history retained).
+
+## B. Test evidence and meaning
+
+- [x] 15 Team 4B data cases generated (L0–L4, three variants each).
+- [x] Algorithm 4B run on all 15 Team 4B cases (self-test).
+- [x] Algorithm 4A run on all 15 Team 4B cases (cross-test).
+- [x] Algorithm 4B run on all 15 Team 4A cases (cross-test).
+- [ ] Include the 4A-on-4A summary in the repository **only if** authorized, obtained, and appropriate for public sharing.
+- [x] End-to-end runtime captured by an external runner during testing, rather than by the Phase 2 script alone.
+- [x] Known I/Q phase versus ground-truth Doppler discrepancy documented.
+- [ ] Verify that all four paired summary tables and corresponding evidence have accessible, authorized archival locations outside the public code repository.
+- [ ] Verify optional `--3d` and `--robust` modes separately if reporting performance claims for those modes.
+
+## C. Reproduction and interfaces
+
+- [x] README updated to distinguish Python algorithm stages from MATLAB evaluation.
+- [x] MATLAB evaluator documented as reading case files from a configured folder; its current source targets 4A-on-4B results.
+- [ ] Verify a clean run of Phase 1 and Phase 2 using the *new repository layout* on at least one nonprivate case.
+- [ ] Harmonize `rms_hz` versus `residual_rms_hz` in a **future version**, or document current difference (documented; code unchanged).
+- [ ] Harmonize end-to-end `runtime_s` with command-line execution in a **future version**, or use the measured external runner (current experiment used runner).
+- [ ] Confirm all public paths and filenames in docs match actual tracked files.
+
+## D. GitHub hygiene and release
+
+- [x] Create local rollback branch `backup-before-final-cleanup` before cleanup.
+- [ ] Inspect staged deletions and new files with `git status` / `git diff --cached`.
+- [ ] Confirm no large data, `truth/`, secrets or temporary scripts are staged; inspect `git status` and `git diff --cached --name-only`.
+- [ ] Ensure accidental `.DS_Store` files and local scripts do not enter the commit.
+- [ ] Inspect `README.md`, `docs/ALGORITHM.md`, `docs/DATA_GENERATOR.md` and links from `index.html` for obsolete paths.
+- [ ] Commit updated sources and docs to `main` with a truthful post-deadline message.
+- [ ] Push `main` and verify the resulting file tree and commit hash on GitHub.
+- [ ] Inform instructor that this is a **post-deadline repository cleanup** if the submission rules require disclosure.
+
+## Notes
+
+- `success=true` in result output means solver convergence, **not** position accuracy PASS.
+- The default evaluated positioning mode uses known height; full 3D is implemented as an optional mode.
+- Do not rewrite commit timestamps or alter source/data retrospectively to make experimental evidence appear earlier or cleaner than it was.

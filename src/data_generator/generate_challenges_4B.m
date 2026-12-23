@@ -1,6 +1,8 @@
-%% LEO SATELLITE POSITIONING - TEAM 4B - COMPOSITE CHALLENGE L1+L2+L3+L4
-% Single self-contained MATLAB script, built from generate_baseline.m.
-% Outputs ONE case: input/ for the other team and private truth/ for evaluator.
+%% LEO SATELLITE POSITIONING - TEAM 4B - 15 CASES BY LEVEL L0-L4
+% Generates 15 distinct cases: 3 each of levels L0,L1,L2,L3,L4.
+% CUMULATIVE levels: L0 baseline, L1 +amplitude, L2 +clock, L3 +ephemeris, L4 +ionosphere.
+% For each case, output input/ is public and truth/ is private.
+% DO NOT share source or private/ before cross-testing is complete.
 % MATLAB R2021a+ recommended (script local functions, jsonencode PrettyPrint).
 % Never share truth/ or the private parameters in this source before evaluation.
 clear; clc;
@@ -20,57 +22,47 @@ n_radps     = sqrt(MU_EARTH / a_m^3);
 cn0_dbhz    = 49.03089986991944; % reference C/N0 at closest approach
 el_mask_deg = 10.0;
 
-% Case settings: one composite input (L1+L2+L3+L4).
-case_id = 'challenge_4B_L1_L4';
-out_dir = fullfile(pwd, case_id);
+% Set `levels_to_generate = 0:4` for all cases or e.g. 4 for L4 only.
+levels_to_generate = 0:4;
+variants_to_generate = 1:3;
+root_dir = fullfile(pwd, 'G4B_CHALLENGE');
+if ~exist(root_dir,'dir'), mkdir(root_dir); end
+manifest_file = fullfile(root_dir,'manifest_public.csv');
+manifest_fid = fopen(manifest_file,'w');
+assert(manifest_fid>=0,'Cannot open manifest');
+fprintf(manifest_fid,'case_id,error_level,interface_version,fc_hz,fs_hz,num_samples,description\n');
+fclose(manifest_fid);
+
+for level = levels_to_generate
+for variant = variants_to_generate
+    % Three cases with distinct actual noise realizations, true RX position,
+    % clock biases, orbit biases, and VTEC (when enabled).
+    case_number = level*20 + variant;
+    case_id = sprintf('g4b_%03d_l%d', case_number, level);
+    out_dir = fullfile(root_dir, case_id);
 input_dir = fullfile(out_dir, 'input');
 truth_dir = fullfile(out_dir, 'truth');
 if ~exist(input_dir, 'dir'), mkdir(input_dir); end
 if ~exist(truth_dir, 'dir'), mkdir(truth_dir); end
 
-% Default values below are PUBLIC DEMONSTRATION values only.
-% For a true blind challenge use private_challenge_config.json (git-ignored),
-% containing a fresh seed, target coordinates and private impairment settings.
-% The committed script should never expose your actual hidden challenge values.
-seed = 2471;
+% All values in THIS block are private challenge-generation parameters.
+seed = 2471 + 101*level + 17*variant;
 rng(seed, 'twister');
 % L2: receiver clock offset and linear frequency drift (Hz, Hz/s)
-clock_offset_hz = 50.0;
-clock_drift_hzps = 0.05;
+clock_offset_hz = (30 + 10*variant) * (level >= 2);
+clock_drift_hzps = (0.025 + 0.01*variant) * (level >= 2);
 % L3: fixed orbit errors in local radial/in-track/cross-track axes (meters)
-eph_error_ric_m = [80.0, 150.0, -60.0];
+eph_error_ric_m = [40+20*variant, 100+25*variant, -35-8*variant] * (level >= 3);
 % L4: simple spherical thin-shell ionosphere, constant VTEC (TECU)
 iono_shell_height_m = 350000.0;
-vtec_tecu = 30.0;
-
-% Optional private overrides. Keep this JSON OUT of Git and public websites.
-private_config_file = fullfile(pwd, 'private_challenge_config.json');
-if exist(private_config_file, 'file')
-    private_cfg = jsondecode(fileread(private_config_file));
-    if isfield(private_cfg,'seed'), seed = private_cfg.seed; end
-    if isfield(private_cfg,'clock_offset_hz'), clock_offset_hz = private_cfg.clock_offset_hz; end
-    if isfield(private_cfg,'clock_drift_hzps'), clock_drift_hzps = private_cfg.clock_drift_hzps; end
-    if isfield(private_cfg,'eph_error_ric_m'), eph_error_ric_m = reshape(private_cfg.eph_error_ric_m,1,3); end
-    if isfield(private_cfg,'vtec_tecu'), vtec_tecu = private_cfg.vtec_tecu; end
-    if isfield(private_cfg,'iono_shell_height_m'), iono_shell_height_m = private_cfg.iono_shell_height_m; end
-    rng(seed,'twister');
-end
-
+vtec_tecu = (15 + 5*variant) * (level >= 4);
 TECU = 1e16;            % 1 TECU = 1e16 electrons/m^2
 IONO_K = 40.3;          % group-path coefficient, SI convention
 
 %% 2. True receiver and orbit (identical to the working L0 baseline)
-rx_lat = 21.0285;
-rx_lon = 105.8542;
+rx_lat = 21.0285 + (variant-2)*0.002;
+rx_lon = 105.8542 + (variant-2)*0.002;
 rx_h   = 0.0;
-if exist(private_config_file, 'file')
-    assert(isfield(private_cfg,'rx_lat_deg') && isfield(private_cfg,'rx_lon_deg'), ...
-        'Private challenge must specify rx_lat_deg and rx_lon_deg.');
-    rx_lat = private_cfg.rx_lat_deg;
-    rx_lon = private_cfg.rx_lon_deg;
-    assert(isfield(private_cfg,'prior_lat_deg') && isfield(private_cfg,'prior_lon_deg'), ...
-        'Private challenge must specify independent prior_lat_deg and prior_lon_deg.');
-end
 lat_r = deg2rad(rx_lat); lon_r = deg2rad(rx_lon);
 N_wgs = WGS84_A / sqrt(1.0 - WGS84_E2 * sin(lat_r)^2);
 rx_ecef = [(N_wgs + rx_h)*cos(lat_r)*cos(lon_r), ...
@@ -154,7 +146,7 @@ truth_table = table(round(t_truth,4), f_truth, f_inst_truth, ...
     'VariableNames',{'t_s','f_D_hz','f_inst_hz'});
 writetable(truth_table, fullfile(truth_dir,'truth_doppler.csv'));
 
-%% 7. Build SINGLE complex IQ with simultaneous L1 + L2 + L4
+%% 7. Generate complex IQ with active effects for selected level
 % Uses bounded-memory block writes to avoid huge MATLAB Online arrays.
 % The physical orbit is NOT L3-corrupted here; only published ephemeris is.
 range_ref_m = min(r_coarse); % reference for L1; refined below in block loop
@@ -173,7 +165,11 @@ for start_idx = 1:block_n:num_samples
     ii = (start_idx:stop_idx)';
     t_blk = (ii-1)/fs_hz;
     range_blk = interp1(t_coarse,r_coarse,t_blk,'spline');
-    amp_blk = range_ref_m ./ range_blk;                            % L1
+    if level >= 1
+        amp_blk = range_ref_m ./ range_blk; % L1
+    else
+        amp_blk = ones(size(range_blk));
+    end
     phi_d = -2*pi*(fc_hz/C_LIGHT)*(range_blk-r_coarse(1));
     phi_clk = 2*pi*(clock_offset_hz*t_blk + ...
         0.5*clock_drift_hzps*t_blk.^2);                           % L2
@@ -190,16 +186,14 @@ end
 fclose(fid);
 
 %% 8. PUBLIC metadata: only what algorithms are allowed to know
-% No explicit clock offset, drift, ephemeris biases, VTEC, seed or truth coords.
-% NOTE: the PUBLIC prior intentionally gives an approximate position.
-% A prior exactly derived from published demonstration coordinates is not blind.
-% error_level='L4' follows highest-level naming, with combined case_id.
+% No real clock offset, drift, ephemeris biases, VTEC, seed or truth coords.
+% Public error level identifies the maximum cumulative enabled effect.
 meta = struct('interface_version','0.1-draft', ...
-    'case_id',case_id,'error_level','L4', ...
+    'case_id',case_id,'error_level',sprintf('L%d',level), ...
     'fc_hz',fc_hz,'fs_hz',fs_hz,'num_samples',num_samples, ...
     'rx_height_m',rx_h, ...
-    'prior_lat_deg',prior_lat, ...
-    'prior_lon_deg',prior_lon, ...
+    'prior_lat_deg',rx_lat+0.1464, ...
+    'prior_lon_deg',rx_lon-0.1321, ...
     'prior_radius_m',50000.0, ...
     'cn0_dbhz_tca',cn0_dbhz, ...
     'el_mask_deg',el_mask_deg, ...
@@ -216,19 +210,26 @@ gt = struct('rx_lat_deg',rx_lat,'rx_lon_deg',rx_lon,'rx_h_m',rx_h, ...
     'ionosphere_vtec_tecu',vtec_tecu, ...
     'l1_range_reference_m',range_ref_m, ...
     'duration_s',duration_s, ...
-    'enabled_effects',{{'L1_amplitude','L2_clock','L3_ephemeris','L4_ionosphere'}});
+    'enabled_effects',{enabled_effects_for_level(level)});
 write_json(fullfile(truth_dir,'ground_truth.json'),gt);
 
 % Sanity checks: data byte count and truth consistency.
 d = dir(file_iq);
 assert(d.bytes == 8*num_samples, 'iq.bin must contain 2 float32 per complex sample.');
 assert(all(isfinite(f_inst_truth)), 'Non-finite instantaneous frequency truth.');
-fprintf('\nFinished composite L1+L2+L3+L4 generation.\n');
+fprintf('\nFinished %s at level L%d.\n',case_id,level);
 fprintf('Case: %s | %.2f s | %d samples | %.1f MB IQ\n', ...
     case_id,duration_s,num_samples,d.bytes/1e6);
 fprintf('PUBLIC  (send ONLY this folder): %s\n',input_dir);
 fprintf('PRIVATE (for evaluation only): %s\n',truth_dir);
 fprintf('Clock offsets, ephemeris biases and ionosphere parameters are private.\n');
+manifest_fid = fopen(manifest_file,'a');
+fprintf(manifest_fid,'%s,L%d,0.1-draft,%.0f,%.0f,%d,%s\n', ...
+    case_id,level,fc_hz,fs_hz,num_samples,level_description(level));
+fclose(manifest_fid);
+end
+end
+fprintf('\nFinished requested G4B challenge cases. Keep truth/ PRIVATE.\n');
 
 %% -------- LOCAL FUNCTIONS (kept compatible with baseline 4B) --------
 function [r_ecef, v_ecef] = prop_leo(t_orb,a_m,n_radps,p_vec,q_vec,OMEGA_E)
@@ -280,4 +281,14 @@ function write_json(filename,record)
     assert(f >= 0,'Cannot write JSON: %s',filename);
     fwrite(f,jsonencode(record,'PrettyPrint',true),'char');
     fclose(f);
+end
+
+function effects = enabled_effects_for_level(level)
+    all = {'L1_amplitude','L2_clock','L3_ephemeris','L4_ionosphere'};
+    effects = all(1:level);
+end
+
+function description = level_description(level)
+    descriptions = {'L0_baseline','L1_amplitude','L2_clock','L3_ephemeris','L4_ionosphere'};
+    description = descriptions{level+1};
 end
